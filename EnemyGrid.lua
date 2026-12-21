@@ -713,21 +713,70 @@ local function updateWorldBadges(count)
 	end
 end
 
+local function isRaidTargetChild(uf, child)
+	if not child then return false end
+	if uf.RaidTargetFrame and child == uf.RaidTargetFrame then return true end
+	if uf.raidTargetIcon and child == uf.raidTargetIcon then return true end
+	local n = child.GetName and child:GetName()
+	if type(n) == "string" and n:find("RaidTarget", 1, true) then return true end
+	return false
+end
+
+local function applyRaidIconTexture(tex, rawIdx)
+	if rawIdx == nil then
+		tex:Hide()
+		return
+	end
+	if tex.SetSpriteSheetCell then
+		local ok = pcall(tex.SetSpriteSheetCell, tex, rawIdx, 4, 4, 64, 64)
+		if ok then
+			tex:Show()
+			return
+		end
+	end
+	local idx = safeVal(rawIdx)
+	if type(idx) == "number" and idx >= 1 and idx <= 8 then
+		local col = (idx - 1) % 4
+		local row = math.floor((idx - 1) / 4)
+		tex:SetTexCoord(col * 0.25, (col + 1) * 0.25, row * 0.25, (row + 1) * 0.25)
+		tex:Show()
+	else
+		tex:Hide()
+	end
+end
+
 local function applyWorldNameplateVisibility()
 	if not db or not C_NamePlate or not C_NamePlate.GetNamePlates then return end
 	local plates = C_NamePlate.GetNamePlates()
 	if not plates then return end
-	local targetAlpha = db.hideWorldPlates and 0 or 1
+
+	-- Only hide world nameplate bars when EnemyGrid itself is shown AND hideWorldPlates is enabled
+	local hidePlates = (db.shown == true) and (db.hideWorldPlates == true)
+	local targetAlpha = hidePlates and 0 or 1
+
 	for i = 1, #plates do
 		local p = plates[i]
 		if p and not (p.IsForbidden and p:IsForbidden()) then
 			local unit = p.namePlateUnitToken or (p.UnitFrame and p.UnitFrame.unit)
 			if type(unit) == "string" and safeBool(UnitCanAttack("player", unit)) then
 				local uf = p.UnitFrame
-				if uf and not (uf.IsForbidden and uf:IsForbidden()) and uf.SetAlpha then
-					pcall(uf.SetAlpha, uf, targetAlpha)
-				elseif p.SetAlpha then
-					pcall(p.SetAlpha, p, targetAlpha)
+				if uf and not (uf.IsForbidden and uf:IsForbidden()) then
+					-- Keep UnitFrame itself at alpha 1 so RaidTargetFrame (Skull/Diamond/etc.) is NEVER hidden
+					if uf.SetAlpha then pcall(uf.SetAlpha, uf, 1) end
+					local children = { uf:GetChildren() }
+					for c = 1, #children do
+						local child = children[c]
+						if child and not (child.IsForbidden and child:IsForbidden()) and not isRaidTargetChild(uf, child) then
+							if child.SetAlpha then pcall(child.SetAlpha, child, targetAlpha) end
+						end
+					end
+					local regions = { uf:GetRegions() }
+					for r = 1, #regions do
+						local reg = regions[r]
+						if reg and not (reg.IsForbidden and reg:IsForbidden()) and not isRaidTargetChild(uf, reg) then
+							if reg.SetAlpha then pcall(reg.SetAlpha, reg, targetAlpha) end
+						end
+					end
 				end
 			end
 		end
@@ -1373,14 +1422,9 @@ local function updateCellVisuals(cell, entry, targetGUID, targetName, cellIndex)
 	cell.lockBadge:SetShown(inCombat() and (not sec or not sec:IsShown()))
 	cell.numPill:SetShown(db.showWorldNumbers == true)
 
-	if cell.raidIcon and GetRaidTargetIndex and SetRaidTargetIconTexture then
-		local rIdx = exists and safeVal(GetRaidTargetIndex(unit)) or nil
-		if rIdx and rIdx >= 1 and rIdx <= 8 then
-			SetRaidTargetIconTexture(cell.raidIcon, rIdx)
-			cell.raidIcon:Show()
-		else
-			cell.raidIcon:Hide()
-		end
+	if cell.raidIcon and GetRaidTargetIndex then
+		local rawIdx = exists and GetRaidTargetIndex(unit) or nil
+		applyRaidIconTexture(cell.raidIcon, rawIdx)
 	end
 
 	-- Debuff mini-icons
@@ -1564,8 +1608,11 @@ function ns.ToggleGrid()
 		refreshGrid()
 	else
 		for i = 1, MAX_CELLS do
+			if visualCells[i] then visualCells[i]:Hide() end
 			if secureCells[i] then secureCells[i]:Hide() end
 		end
+		updateWorldBadges(0)
+		applyWorldNameplateVisibility()
 	end
 	if ns.UpdateMinimapButton then ns.UpdateMinimapButton() end
 	ns.Print(db.shown and "Shown." or "Hidden.")
