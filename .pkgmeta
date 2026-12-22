@@ -1,0 +1,10 @@
+package-as: EnemyGrid
+
+enable-nolib-creation: no
+
+ignore:
+  - .git
+  - .github
+  - .gitignore
+  - README.md
+  - LICENSE

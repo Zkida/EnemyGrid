@@ -1,8 +1,9 @@
 ## Interface: 16001
 ## Title: EnemyGrid
 ## Notes: Multi-class clickable enemy grid with no-XP gray-out, debuffs, aggro/focus/pet indicators, 3D hover spotlight, and Polestar Dusk UI.
-## Author: Antigravity
-## Version: 2.0.0
+## Author: Zkida
+## Version: @project-version@
+## X-Curse-Project-ID: 1885366
 ## SavedVariables: EnemyGridDB
 
 EnemyGrid.lua
